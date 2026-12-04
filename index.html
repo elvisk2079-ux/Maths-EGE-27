@@ -54,6 +54,27 @@
   .hint{color:var(--muted); font-size:.85rem; margin-top:8px;}
   footer{color:var(--muted); font-size:.8rem; text-align:center; margin-top:14px;}
   .toprow{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;}
+  /* tracker */
+  .trow{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;}
+  .trow .t{font-weight:700; font-size:.95rem;}
+  .tcount{margin-left:auto; font-size:.85rem; color:var(--muted);}
+  .tcount b{color:var(--accent-dark);}
+  .reset-btn{padding:4px 12px; font-size:.78rem; background:#fff; color:var(--muted); border:1.5px solid var(--border);}
+  .reset-btn:hover{background:#f4f6fb; color:var(--bad); border-color:var(--bad);}
+  .dots{display:flex; gap:6px; flex-wrap:wrap; max-height:150px; overflow:auto; padding:4px 1px;}
+  .dot{
+    width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    text-decoration:none; font-size:.7rem; font-weight:700; color:var(--muted); background:#fff;
+    border:1.5px solid var(--border); flex:none; cursor:pointer;
+  }
+  .dot:hover{border-color:var(--accent); color:var(--accent-dark);}
+  .dot.ok{background:var(--good); border-color:var(--good); color:#fff;}
+  .dot.bad{background:var(--bad); border-color:var(--bad); color:#fff;}
+  .dot.shown{background:#fff7ed; border-color:#d97706; color:#d97706;}
+  .tfill{height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin-top:6px;}
+  .tfill i{display:block; height:100%; width:0; background:var(--good); transition:width .4s;}
+  .legend{display:flex; gap:14px; flex-wrap:wrap; font-size:.78rem; color:var(--muted); margin-top:8px;}
+  .legend i.dotleg{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:-1px;}
 </style>
 </head>
 <body>
@@ -71,11 +92,27 @@
   </div>
 
   <div class="panel">
+    <div class="trow">
+      <span class="t">Прогресс по типам задач</span>
+      <span class="tcount" id="tcount"></span>
+      <button class="reset-btn" id="resetBtn" type="button">Сбросить</button>
+    </div>
+    <div class="dots" id="dots"></div>
+    <div class="tfill"><i id="tfill"></i></div>
+    <div class="legend">
+      <span><i class="dotleg" style="background:var(--good)"></i>решено верно</span>
+      <span><i class="dotleg" style="background:var(--bad)"></i>есть ошибка</span>
+      <span><i class="dotleg" style="background:#fff7ed;border:1px solid #d97706"></i>ответ показан</span>
+    </div>
+  </div>
+
+  <div class="panel" id="qPanel">
     <div class="qtag" id="qtag">—</div>
     <div id="qtext">Загрузка…</div>
     <div class="answer-row">
       <input id="ans" type="text" inputmode="decimal" placeholder="Твой ответ" autocomplete="off">
       <button id="checkBtn">Проверить</button>
+      <button id="showBtn" class="ghost">Показать ответ</button>
       <button id="nextBtn" class="ghost">Другое задание →</button>
     </div>
     <div id="feedback"></div>
@@ -199,9 +236,14 @@ function pick(arr){ return arr[ri(0,arr.length-1)]; }
 function razWord(k){ const last=k%10, last2=k%100; if(last2>=11&&last2<=14) return "раз"; if(last===1) return "раз"; if(last>=2&&last<=4) return "раза"; return "раз"; }
 
 /* ================= GENERATOR DEFINITIONS ================= */
-const G = []; // each: {sec, make: ()=>({text, answer})}
+const G = []; // each: {id, sec, make: ()=>({text, answer})}
+const _secCounters = {};
 
-function add_(sec, make){ G.push({sec, make}); }
+function add_(sec, make){
+  _secCounters[sec] = (_secCounters[sec]||0) + 1;
+  const id = sec + "-" + String(_secCounters[sec]).padStart(2,"0");
+  G.push({id, sec, make});
+}
 
 /* ---------- SECTION I. Параллелепипед / куб ---------- */
 add_("I", ()=>{ // diagonal from 3 edges
@@ -520,6 +562,46 @@ let activeSec = "ALL";
 let stats = {total:0, good:0, streak:0};
 let current = null;
 
+/* ---------------- Tracker (progress per task family) ---------------- */
+const G_BY_ID = {};
+G.forEach(g=>{ G_BY_ID[g.id] = g; });
+const TKEY = "ege-math-t3-tracker-v1";
+let T = {};
+try{ T = JSON.parse(localStorage.getItem(TKEY) || "{}"); }catch(e){ T = {}; }
+function saveT(){ try{ localStorage.setItem(TKEY, JSON.stringify(T)); }catch(e){} }
+
+function renderDots(){
+  const dotsEl = document.getElementById("dots");
+  dotsEl.innerHTML = G.map(g=>{
+    const st = (T[g.id] && T[g.id].s) || "";
+    const num = g.id.split("-")[1];
+    return `<a href="#qPanel" class="dot ${st}" data-id="${g.id}" title="${g.id}">${num}</a>`;
+  }).join("");
+  dotsEl.querySelectorAll(".dot").forEach(a=>{
+    a.addEventListener("click", e=>{ e.preventDefault(); goToId(a.dataset.id); });
+  });
+  tally();
+}
+function tally(){
+  const n = G.filter(g=>T[g.id] && T[g.id].s==="ok").length;
+  document.getElementById("tcount").innerHTML = `Решено без ошибок: <b>${n}</b> / ${G.length}`;
+  document.getElementById("tfill").style.width = (100*n/G.length) + "%";
+}
+function markDot(id, status){
+  T[id] = T[id] || {};
+  T[id].s = status;
+  saveT();
+  const el = document.querySelector(`.dot[data-id="${CSS.escape(id)}"]`);
+  if(el) el.className = "dot " + status;
+  tally();
+}
+document.getElementById("resetBtn").onclick = ()=>{
+  if(!confirm("Сбросить весь прогресс по трекеру?")) return;
+  T = {};
+  saveT();
+  renderDots();
+};
+
 const secBar = document.getElementById("sections");
 function renderSecBar(){
   secBar.innerHTML = "";
@@ -540,15 +622,25 @@ function pickGen(){
   const pool = activeSec==="ALL" ? G : G.filter(g=>g.sec===activeSec);
   return pick(pool);
 }
-function nextQuestion(){
-  const g = pickGen();
+function showQuestion(g){
   current = g.make();
-  document.getElementById("qtag").textContent = SECTIONS[g.sec];
+  current.id = g.id;
+  current.sec = g.sec;
+  document.getElementById("qtag").textContent = SECTIONS[g.sec] + " · " + g.id;
   document.getElementById("qtext").textContent = current.text;
   document.getElementById("ans").value = "";
   document.getElementById("feedback").textContent = "";
   document.getElementById("feedback").className = "";
   document.getElementById("ans").focus();
+}
+function nextQuestion(){
+  showQuestion(pickGen());
+}
+function goToId(id){
+  const g = G_BY_ID[id];
+  if(!g) return;
+  showQuestion(g);
+  document.getElementById("qPanel").scrollIntoView({behavior:"smooth", block:"start"});
 }
 function checkAnswer(){
   const raw = document.getElementById("ans").value.replace(",", ".").trim();
@@ -560,22 +652,33 @@ function checkAnswer(){
     stats.good++; stats.streak++;
     fb.textContent = "✅ Верно!";
     fb.className = "good";
+    markDot(current.id, "ok");
   } else {
     stats.streak = 0;
     fb.textContent = `❌ Неверно. Правильный ответ: ${fmt(current.answer)}`;
     fb.className = "bad";
+    markDot(current.id, "bad");
   }
   document.getElementById("statTotal").textContent = stats.total;
   document.getElementById("statGood").textContent = stats.good;
   document.getElementById("statStreak").textContent = stats.streak;
 }
+function showAnswer(){
+  const fb = document.getElementById("feedback");
+  document.getElementById("ans").value = fmt(current.answer);
+  fb.textContent = `Ответ: ${fmt(current.answer)}`;
+  fb.className = "";
+  markDot(current.id, "shown");
+}
 document.getElementById("checkBtn").onclick = checkAnswer;
+document.getElementById("showBtn").onclick = showAnswer;
 document.getElementById("nextBtn").onclick = nextQuestion;
 document.getElementById("ans").addEventListener("keydown", e=>{
   if(e.key==="Enter"){ e.preventDefault(); checkAnswer(); }
 });
 
 renderSecBar();
+renderDots();
 nextQuestion();
 </script>
 </body>
