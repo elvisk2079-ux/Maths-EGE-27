@@ -49,7 +49,7 @@
   .phead{display:flex; align-items:center; gap:12px; margin-bottom:10px;}
   .circle{
     width:40px; height:40px; border-radius:50%; background:var(--accent); color:#fff;
-    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.95rem; flex:none;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.82rem; flex:none;
   }
   .phead h2{font-size:1rem; margin:0; color:var(--accent-dark);}
   .phead .ru{color:var(--muted); font-size:.82rem;}
@@ -76,7 +76,7 @@
   .dots{display:flex; gap:6px; flex-wrap:wrap; max-height:150px; overflow:auto; padding:4px 1px;}
   .dot{
     width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    text-decoration:none; font-size:.7rem; font-weight:700; color:var(--muted); background:#fff;
+    text-decoration:none; font-size:.62rem; font-weight:700; color:var(--muted); background:#fff;
     border:1.5px solid var(--border); flex:none; cursor:pointer;
   }
   .dot:hover{border-color:var(--accent); color:var(--accent-dark);}
@@ -558,7 +558,8 @@ let activeSec = "ALL";
 
 /* ---------------- Tracker (progress per task family, global, all 121) ---------------- */
 const G_BY_ID = {};
-G.forEach(g=>{ G_BY_ID[g.id] = g; });
+const G_NUM = {}; // id -> its overall position (1..121) in the whole bank, not per-section
+G.forEach((g,i)=>{ G_BY_ID[g.id] = g; G_NUM[g.id] = i+1; });
 const TKEY = "ege-math-t3-tracker-v1";
 let T = {};
 try{ T = JSON.parse(localStorage.getItem(TKEY) || "{}"); }catch(e){ T = {}; }
@@ -608,15 +609,15 @@ let cardState = {}; // id -> {g, inst:{text,answer}}
 function cardTemplate(g){
   const inst = cardState[g.id].inst;
   const st = (T[g.id] && T[g.id].s) || "";
-  const num = g.id.split("-")[1];
+  const num = G_NUM[g.id];
   return `<section class="task ${st}" id="f-${g.id}" data-id="${g.id}">
-    <div class="phead"><div class="circle">${num}</div><div><h2>${g.id}</h2><div class="ru">${SECTIONS[g.sec]}</div></div></div>
+    <div class="phead"><div class="circle">${num}</div><div><h2>Задача №${num}</h2><div class="ru">${SECTIONS[g.sec]}</div></div></div>
     <div class="qtext">${esc(inst.text)}</div>
     <div class="answer-row">
       <input class="ans-input" type="text" inputmode="decimal" placeholder="Твой ответ" autocomplete="off">
       <button data-act="check">Проверить</button>
       <button class="ghost" data-act="show">Показать ответ</button>
-      <button class="ghost" data-act="regen">Другой пример →</button>
+      <button class="ghost" data-act="regen">Следующий пример →</button>
     </div>
     <div class="feedback"></div>
   </section>`;
@@ -693,8 +694,8 @@ function renderDots(pool){
   const dotsEl = document.getElementById("dots");
   dotsEl.innerHTML = pool.map(g=>{
     const st = (T[g.id] && T[g.id].s) || "";
-    const num = g.id.split("-")[1];
-    return `<a href="#f-${g.id}" class="dot ${st}" data-id="${g.id}" title="${g.id}">${num}</a>`;
+    const num = G_NUM[g.id];
+    return `<a href="#f-${g.id}" class="dot ${st}" data-id="${g.id}" title="Задача №${num}">${num}</a>`;
   }).join("");
   dotsEl.querySelectorAll(".dot").forEach(a=>{
     a.addEventListener("click", e=>{
