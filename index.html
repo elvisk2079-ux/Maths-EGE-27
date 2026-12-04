@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тренажёр ЕГЭ. Задание 3. Стереометрия</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#1f2430; --muted:#6b7280;
+    --accent:#3b63f4; --accent-dark:#2947c4; --good:#16a34a; --bad:#dc2626;
+    --border:#e3e7f0;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:'Segoe UI',Roboto,Arial,sans-serif; background:var(--bg); color:var(--ink);
+    min-height:100vh; display:flex; justify-content:center; padding:24px 12px;
+  }
+  .wrap{max-width:760px; width:100%;}
+  h1{font-size:1.4rem; margin:0 0 4px;}
+  .sub{color:var(--muted); font-size:.95rem; margin-bottom:18px;}
+  .panel{
+    background:var(--card); border:1px solid var(--border); border-radius:16px;
+    padding:18px 20px; margin-bottom:16px; box-shadow:0 1px 3px rgba(20,25,40,.04);
+  }
+  .sections{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;}
+  .sec-btn{
+    border:1px solid var(--border); background:#fff; border-radius:999px; padding:6px 14px;
+    font-size:.85rem; cursor:pointer; color:var(--ink); transition:.15s;
+  }
+  .sec-btn.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .stats{display:flex; gap:18px; font-size:.9rem; color:var(--muted); margin-bottom:6px;}
+  .stats b{color:var(--ink);}
+  .qtag{
+    display:inline-block; font-size:.75rem; color:var(--accent-dark); background:#eef1ff;
+    border-radius:8px; padding:3px 10px; margin-bottom:10px; font-weight:600;
+  }
+  #qtext{font-size:1.08rem; line-height:1.55; margin-bottom:16px; white-space:pre-line;}
+  .answer-row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+  input#ans{
+    flex:1; min-width:140px; font-size:1.1rem; padding:10px 14px; border-radius:10px;
+    border:1.5px solid var(--border); outline:none;
+  }
+  input#ans:focus{border-color:var(--accent);}
+  button{
+    font-size:1rem; padding:10px 18px; border-radius:10px; border:none; cursor:pointer;
+    background:var(--accent); color:#fff; font-weight:600; transition:.15s;
+  }
+  button:hover{background:var(--accent-dark);}
+  button.ghost{background:#fff; color:var(--accent); border:1.5px solid var(--accent);}
+  button.ghost:hover{background:#eef1ff;}
+  #feedback{margin-top:14px; font-size:1rem; font-weight:600; min-height:28px;}
+  #feedback.good{color:var(--good);}
+  #feedback.bad{color:var(--bad);}
+  .hint{color:var(--muted); font-size:.85rem; margin-top:8px;}
+  footer{color:var(--muted); font-size:.8rem; text-align:center; margin-top:14px;}
+  .toprow{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📐 Тренажёр ЕГЭ (профиль) — Задание 3. Стереометрия</h1>
+  <div class="sub">Впиши ответ и нажми «Проверить». Задачи генерируются заново каждый раз — числа каждый раз разные, но тип и метод решения те же.</div>
+
+  <div class="panel">
+    <div class="sections" id="sections"></div>
+    <div class="stats">
+      <span>Решено: <b id="statTotal">0</b></span>
+      <span>Правильно: <b id="statGood">0</b></span>
+      <span>Серия: <b id="statStreak">0</b></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="qtag" id="qtag">—</div>
+    <div id="qtext">Загрузка…</div>
+    <div class="answer-row">
+      <input id="ans" type="text" inputmode="decimal" placeholder="Твой ответ" autocomplete="off">
+      <button id="checkBtn">Проверить</button>
+      <button id="nextBtn" class="ghost">Другое задание →</button>
+    </div>
+    <div id="feedback"></div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+  <footer>Чемоданчик / тренажёры · если ответ не целый, округляй до сотых</footer>
+</div>
+
+<script>
+/* ---------------- Generic 3D geometry engine ---------------- */
+function sub(a,b){return [a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+function add(a,b){return [a[0]+b[0],a[1]+b[1],a[2]+b[2]];}
+function scl(a,s){return [a[0]*s,a[1]*s,a[2]*s];}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function crs(a,b){return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];}
+function nrm(a){return Math.sqrt(dot(a,a));}
+function angleDeg(u,v){
+  let c = Math.abs(dot(u,v)/(nrm(u)*nrm(v)));
+  c = Math.min(1, Math.max(-1, c));
+  return Math.acos(c)*180/Math.PI;
+}
+function sinAngle(u,v){
+  let c = Math.abs(dot(u,v)/(nrm(u)*nrm(v)));
+  c = Math.min(1, Math.max(-1, c));
+  return Math.sin(Math.acos(c));
+}
+function centroidOf(pts){
+  let c=[0,0,0]; for(const p of pts) c=add(c,p); return scl(c, 1/pts.length);
+}
+function hullVolume(pts){
+  const n = pts.length;
+  if(n===4){
+    const v=sub(pts[1],pts[0]), w=sub(pts[2],pts[0]), u=sub(pts[3],pts[0]);
+    return Math.abs(dot(v, crs(w,u)))/6;
+  }
+  const cen = centroidOf(pts);
+  const EPS = 1e-6;
+  const seen = new Set();
+  function sigKey(nu, off){
+    return [Math.round(nu[0]*1e4),Math.round(nu[1]*1e4),Math.round(nu[2]*1e4),Math.round(off*1e4)].join(',');
+  }
+  let vol = 0;
+  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) for(let k=j+1;k<n;k++){
+    const a=pts[i], b=pts[j], c=pts[k];
+    const nvec = crs(sub(b,a), sub(c,a));
+    const nlen = nrm(nvec);
+    if(nlen < EPS) continue;
+    let posSide=false, negSide=false;
+    for(let m=0;m<n;m++){
+      const d = dot(nvec, sub(pts[m], a));
+      if(d > EPS*nlen) posSide=true; else if(d < -EPS*nlen) negSide=true;
+    }
+    if(posSide && negSide) continue;
+    let nu = scl(nvec, 1/nlen);
+    let off = dot(nu, a);
+    if(negSide && !posSide){ nu = scl(nu,-1); off=-off; }
+    const key = sigKey(nu, off), keyFlip = sigKey(scl(nu,-1), -off);
+    if(seen.has(key) || seen.has(keyFlip)) continue;
+    seen.add(key);
+    const onPlane = [];
+    for(let m=0;m<n;m++){
+      const d = dot(nu, sub(pts[m], a));
+      if(Math.abs(d) < 1e-5*Math.max(1,nlen)) onPlane.push(pts[m]);
+    }
+    if(onPlane.length < 3) continue;
+    let e1 = sub(onPlane[1], onPlane[0]);
+    if(nrm(e1) < EPS) continue;
+    e1 = scl(e1, 1/nrm(e1));
+    let e2 = crs(nu, e1);
+    const faceCen = centroidOf(onPlane);
+    const pts2d = onPlane.map(p=>{ const d=sub(p,faceCen); return [dot(d,e1), dot(d,e2)]; });
+    const order = pts2d.map((p,idx)=>idx).sort((A,B)=>Math.atan2(pts2d[A][1],pts2d[A][0]) - Math.atan2(pts2d[B][1],pts2d[B][0]));
+    const poly = order.map(idx=>onPlane[idx]);
+    for(let t=1;t<poly.length-1;t++){
+      const A=poly[0], B=poly[t], C=poly[t+1];
+      const v1=sub(A,cen), v2=sub(B,cen), v3=sub(C,cen);
+      vol += Math.abs(dot(v1, crs(v2,v3)))/6;
+    }
+  }
+  return vol;
+}
+function vecOf(P,name){
+  for(let i=1;i<name.length;i++){
+    const p=name.slice(0,i), q=name.slice(i);
+    if(P[p] && P[q]) return sub(P[q],P[p]);
+  }
+  throw new Error("bad line name "+name);
+}
+
+/* ---------------- solid coordinate builders ---------------- */
+function boxCoords(a,b,c){
+  return {A:[0,0,0],B:[a,0,0],C:[a,b,0],D:[0,b,0],
+          A1:[0,0,c],B1:[a,0,c],C1:[a,b,c],D1:[0,b,c]};
+}
+function triPrism(a,h){ // equilateral triangle base, side a
+  const A=[0,0,0], B=[a,0,0], C=[a/2, a*Math.sqrt(3)/2, 0];
+  return {A,B,C,A1:[A[0],A[1],h],B1:[B[0],B[1],h],C1:[C[0],C[1],h]};
+}
+function hexPrism(a,h){ // regular hexagon, side a (circumradius = a)
+  const P={}; const names=["A","B","C","D","E","F"];
+  for(let i=0;i<6;i++){
+    const ang=Math.PI/3*i; const x=a*Math.cos(ang), y=a*Math.sin(ang);
+    P[names[i]]=[x,y,0]; P[names[i]+"1"]=[x,y,h];
+  }
+  return P;
+}
+function sqPyramid(a,h){
+  return {A:[0,0,0],B:[a,0,0],C:[a,a,0],D:[0,a,0],S:[a/2,a/2,h]};
+}
+
+/* ---------------- helpers ---------------- */
+function ri(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+function rf(min,max,step){ const n=Math.round((max-min)/step); return +(min+step*ri(0,n)).toFixed(4); }
+function round2(x){ return Math.round(x*100)/100; }
+function fmt(x){
+  const r = round2(x);
+  return (Math.abs(r - Math.round(r)) < 1e-9) ? String(Math.round(r)) : String(r);
+}
+function pick(arr){ return arr[ri(0,arr.length-1)]; }
+function razWord(k){ const last=k%10, last2=k%100; if(last2>=11&&last2<=14) return "раз"; if(last===1) return "раз"; if(last>=2&&last<=4) return "раза"; return "раз"; }
+
+/* ================= GENERATOR DEFINITIONS ================= */
+const G = []; // each: {sec, make: ()=>({text, answer})}
+
+function add_(sec, make){ G.push({sec, make}); }
+
+/* ---------- SECTION I. Параллелепипед / куб ---------- */
+add_("I", ()=>{ // diagonal from 3 edges
+  const p=ri(2,16), q=ri(2,16), r=ri(2,16);
+  const d = Math.sqrt(p*p+q*q+r*r);
+  return {text:`В прямоугольном параллелепипеде ABCDA1B1C1D1 известно, что AA1=${p}, AB=${q}, AD=${r}. Найдите длину диагонали BD1.`, answer:round2(d)};
+});
+add_("I", ()=>{ // cube diagonal -> volume
+  const a = ri(2,10);
+  const d2 = 3*a*a; // diagonal^2 = 3a^2, shown as sqrt(d2)
+  const V = a*a*a;
+  return {text:`Диагональ куба равна √${d2}. Найдите его объём.`, answer:V};
+});
+add_("I", ()=>{ // section area: edge * sqrt(other two)^2 (through A,B,C1 type)
+  const a=ri(2,15), b=ri(2,15), c=ri(2,15);
+  const area = a*Math.sqrt(b*b+c*c);
+  return {text:`В прямоугольном параллелепипеде ABCDA1B1C1D1 известны длины рёбер: AB=${a}, AD=${b}, AA1=${c}. Найдите площадь сечения параллелепипеда плоскостью, проходящей через точки A, B и C1.`, answer:round2(area)};
+});
+add_("I", ()=>{ // section through A,A1,C
+  const a=ri(2,15), b=ri(2,15), c=ri(2,15);
+  const area = c*Math.sqrt(a*a+b*b);
+  return {text:`В прямоугольном параллелепипеде ABCDA1B1C1D1 известны длины рёбер: AB=${a}, AD=${b}, AA1=${c}. Найдите площадь сечения, проходящего через вершины A, A1 и C.`, answer:round2(area)};
+});
+// cube fixed angles
+const cubeAngles = [
+ ["AD1","A1B1",90], ["AB1","CC1",45], ["B1C","A1C1",60],
+ ["BC1","A1B1",90], ["CD1","AD",90], ["AC","BB1",90],
+ ["CB1","C1D1",90], ["CB1","AD",45], ["AB1","CD",45],
+ ["BD","A1D1",45], ["BA1","D1C1",45], ["CD1","BC1",60], ["AC","BC1",60],
+];
+cubeAngles.forEach(([l1,l2,ang])=>{
+  add_("I", ()=>({text:`В кубе ABCDA1B1C1D1 найдите угол между прямыми ${l1} и ${l2}. Ответ дайте в градусах.`, answer:ang}));
+});
+// square prism diagonal angle (fixed 60, from BD1=2AD-type relation)
+add_("I", ()=>{
+  return {text:`В правильной четырёхугольной призме ABCDA1B1C1D1 известно, что BD1=2AD. Найдите угол между диагоналями DB1 и CA1. Ответ дайте в градусах.`, answer:60};
+});
+add_("I", ()=>{
+  return {text:`В правильной четырёхугольной призме ABCDA1B1C1D1 известно, что BD1=2AD. Найдите угол между диагоналями DB1 и AC1. Ответ дайте в градусах.`, answer:60};
+});
+// sin-angle family (general box, via engine)
+const sinPairs = [["A1D1","AC"],["CD","A1C1"],["DD1","B1C"],["C1D","AB"]];
+sinPairs.forEach(([l1,l2])=>{
+  add_("I", ()=>{
+    const a=ri(4,24), b=ri(4,24), c=ri(4,24);
+    const P = boxCoords(a,b,c);
+    const s = sinAngle(vecOf(P,l1), vecOf(P,l2));
+    return {text:`В прямоугольном параллелепипеде ABCDA1B1C1D1 известны длины рёбер: AB=${a}, AD=${b}, AA1=${c}. Найдите синус угла между прямыми ${l1} и ${l2}.`, answer:round2(s)};
+  });
+});
+// volume families via engine (box)
+function boxVolFamily(verts, text){
+  add_("I", ()=>{
+    const a=ri(3,14), b=ri(3,14), c=ri(3,14);
+    const P = boxCoords(a,b,c);
+    const V = hullVolume(verts.map(n=>P[n]));
+    return {text:text(a,b,c), answer:round2(V)};
+  });
+}
+boxVolFamily(["A","B","C","A1","B1","C1"], (a,b,c)=>`В прямоугольном параллелепипеде ABCDA1B1C1D1 известно, что AB=${a}, BC=${b}, AA1=${c}. Найдите объём многогранника, вершинами которого являются точки A, B, C, A1, B1, C1.`);
+boxVolFamily(["A","B","C","D","A1","B1"], (a,b,c)=>`В прямоугольном параллелепипеде ABCDA1B1C1D1 известно, что AB=${a}, BC=${b}, AA1=${c}. Найдите объём многогранника, вершинами которого являются точки A, B, C, D, A1, B1.`);
+boxVolFamily(["A","D1","A1","B","C1","B1"], (a,b,c)=>`Найдите объём многогранника, вершинами которого являются точки A, D1, A1, B, C1, B1 прямоугольного параллелепипеда ABCDA1B1C1D1, у которого AB=${a}, AD=${b}, AA1=${c}.`);
+boxVolFamily(["A","B","C","D","B1"], (a,b,c)=>`В прямоугольном параллелепипеде ABCDA1B1C1D1 известно, что AB=${a}, BC=${b}, AA1=${c}. Найдите объём многогранника, вершинами которого являются точки A, B, C, D, B1.`);
+boxVolFamily(["A","B","C","B1"], (a,b,c)=>`В прямоугольном параллелепипеде ABCDA1B1C1D1 известно, что AB=${a}, BC=${b}, AA1=${c}. Найдите объём многогранника, вершинами которого являются точки A, B, C, B1.`);
+// cube corner-cut (ratio 1/8), both directions
+add_("I", ()=>{
+  const Vcut = ri(10,80)/10; // one decimal, e.g. 1.5
+  return {text:`Объём треугольной призмы, отсекаемой от куба плоскостью, проходящей через середины двух рёбер, выходящих из одной вершины, и параллельной третьему ребру, выходящему из этой же вершины, равен ${fmt(Vcut)}. Найдите объём куба.`, answer:round2(Vcut*8)};
+});
+add_("I", ()=>{
+  const Vcube = ri(4,60);
+  return {text:`Объём куба равен ${Vcube}. Найдите объём треугольной призмы, отсекаемой от него плоскостью, проходящей через середины двух рёбер, выходящих из одной вершины, и параллельной третьему ребру, выходящему из этой же вершины.`, answer:round2(Vcube/8)};
+});
+// regular quad prism, base area S, lateral edge h, 5pt family (=1/3 S*h)
+add_("I", ()=>{
+  const S=ri(3,15), h=ri(3,15);
+  return {text:`Дана правильная четырёхугольная призма ABCDA1B1C1D1, площадь основания которой равна ${S}, а боковое ребро равно ${h}. Найдите объём многогранника, вершинами которого являются точки A, B, C, A1, B1.`, answer:round2(S*h/3)};
+});
+
+/* ---------- SECTION II. Призма ---------- */
+add_("II", ()=>{ // right triangular prism volume (legs + lateral edge)
+  const p=ri(2,12), q=ri(2,12), h=ri(2,12);
+  return {text:`Основанием прямой треугольной призмы является прямоугольный треугольник с катетами ${p} и ${q}, боковое ребро призмы равно ${h}. Найдите объём призмы.`, answer:round2(0.5*p*q*h)};
+});
+add_("II", ()=>{ // inverse: given V, legs -> lateral edge
+  const p=ri(2,12), q=ri(2,12), h=ri(2,12);
+  const V = round2(0.5*p*q*h);
+  return {text:`Основанием прямой треугольной призмы служит прямоугольный треугольник с катетами ${p} и ${q}, объём призмы равен ${fmt(V)}. Найдите боковое ребро призмы.`, answer:h};
+});
+// regular triangular prism angle family (engine, a=1 scale-invariant)
+const triAngles = [["CC1","AB1"],["CC1","AB"],["AA1","BC1"],["BB1","AC1"],["AA1","BC"],["BB1","AC"]];
+triAngles.forEach(([l1,l2])=>{
+  add_("II", ()=>{
+    const T = triPrism(1,1);
+    const ang = angleDeg(vecOf(T,l1), vecOf(T,l2));
+    const edge = ri(2,12);
+    return {text:`В правильной треугольной призме ABCA1B1C1, все рёбра которой равны ${edge}, найдите угол между прямыми ${l1} и ${l2}.`+(/[0-9]/.test(ang)?` Ответ дайте в градусах.`:``), answer:round2(ang)};
+  });
+});
+// midline-cut lateral area (ratio 1/2), both directions
+add_("II", ()=>{
+  const S = ri(10,100);
+  return {text:`Площадь боковой поверхности треугольной призмы равна ${S}. Через среднюю линию основания призмы проведена плоскость, параллельная боковому ребру. Найдите площадь боковой поверхности отсечённой треугольной призмы.`, answer:round2(S/2)};
+});
+add_("II", ()=>{
+  const S = ri(10,100);
+  return {text:`Через среднюю линию основания треугольной призмы проведена плоскость, параллельная боковому ребру. Площадь боковой поверхности отсечённой треугольной призмы равна ${S}. Найдите площадь боковой поверхности исходной призмы.`, answer:round2(S*2)};
+});
+// midline-cut volume (ratio 1/4), both directions
+add_("II", ()=>{
+  const V = ri(10,100);
+  return {text:`Через среднюю линию основания треугольной призмы, объём которой равен ${V}, проведена плоскость, параллельная боковому ребру. Найдите объём отсечённой треугольной призмы.`, answer:round2(V/4)};
+});
+add_("II", ()=>{
+  const V = ri(3,30);
+  return {text:`Через среднюю линию основания треугольной призмы проведена плоскость, параллельная боковому ребру. Найдите объём этой призмы, если объём отсечённой треугольной призмы равен ${V}.`, answer:round2(V*4)};
+});
+// regular triangular prism named-vertex volume (base area S, lateral edge h, all = 1/3 of Vp except the 5pt which is 2/3)
+const triVolFamilies4 = [
+  ["A","B","C","C1"], ["A","B","C","A1"], ["A","B","C","B1"],
+  ["A","A1","B1","C1"], ["A","C","A1","B1"], ["A","C","B1","C1"],
+];
+triVolFamilies4.forEach(verts=>{
+  add_("II", ()=>{
+    const S=ri(2,12), h=ri(2,12);
+    const a = Math.sqrt(4*S/Math.sqrt(3));
+    const T = triPrism(a,h);
+    const V = hullVolume(verts.map(n=>T[n]));
+    return {text:`Дана правильная треугольная призма ABCA1B1C1, площадь основания которой равна ${S}, а боковое ребро равно ${h}. Найдите объём многогранника, вершинами которого являются точки ${verts.join(", ")}.`, answer:round2(V)};
+  });
+});
+add_("II", ()=>{
+  const S=ri(2,12), h=ri(2,12);
+  const a = Math.sqrt(4*S/Math.sqrt(3));
+  const T = triPrism(a,h);
+  const V = hullVolume(["A","C","A1","B1","C1"].map(n=>T[n]));
+  return {text:`Дана правильная треугольная призма ABCA1B1C1, площадь основания которой равна ${S}, а боковое ребро равно ${h}. Найдите объём многогранника, вершинами которого являются точки A, C, A1, B1, C1.`, answer:round2(V)};
+});
+// hexagonal prism angle family (engine)
+const hexAngles = [["AB","C1D1"],["AF","D1F1"],["FA","D1E1"],["CD","E1F1"],["ED","A1E1"],["BC","B1F1"]];
+hexAngles.forEach(([l1,l2])=>{
+  add_("II", ()=>{
+    const Hx = hexPrism(1,1);
+    const ang = angleDeg(vecOf(Hx,l1), vecOf(Hx,l2));
+    const edge = ri(2,12);
+    return {text:`В правильной шестиугольной призме ABCDEFA1B1C1D1E1F1, все рёбра которой равны ${edge}, найдите угол между прямыми ${l1} и ${l2}. Ответ дайте в градусах.`, answer:round2(ang)};
+  });
+});
+// hexagonal prism named-vertex volumes (base area S, lateral edge h)
+const hexVolFamilies = [
+  ["A","B","F","A1","B1","F1"], ["A","E","F","A1","E1","F1"],
+  ["B","C","D","B1","C1","D1"], ["D","E","F","D1","E1","F1"],
+  ["A","C","D","F","A1","C1","D1","F1"], ["A","B","D","E","A1","B1","D1","E1"],
+  ["F","A1","B1","C1","D1","E1","F1"], ["D","A1","B1","C1","D1","E1","F1"],
+  ["A","B","C","D","E","F","B1"], ["A","B","C","D","E","F","D1"],
+  ["A1","B1","F1","A"], ["C","D","E","D1"],
+];
+hexVolFamilies.forEach(verts=>{
+  add_("II", ()=>{
+    const S=ri(4,15), h=ri(3,15);
+    const a = Math.sqrt(2*S/(3*Math.sqrt(3)));
+    const Hx = hexPrism(a,h);
+    const V = hullVolume(verts.map(n=>Hx[n]));
+    return {text:`Найдите объём многогранника, вершинами которого являются точки ${verts.join(", ")} правильной шестиугольной призмы ABCDEFA1B1C1D1E1F1, площадь основания которой равна ${S}, а боковое ребро равно ${h}.`, answer:round2(V)};
+  });
+});
+
+/* ---------- SECTION III. Пирамида ---------- */
+add_("III", ()=>{ // SO from SD, BD (square base, O center)
+  const bd = ri(6,40);
+  const sd = ri(Math.ceil(bd/2)+2, bd+30);
+  const so = Math.sqrt(sd*sd - (bd/2)*(bd/2));
+  return {text:`В правильной четырёхугольной пирамиде SABCD с вершиной S точка O – центр основания, SD=${sd}, BD=${bd}. Найдите длину отрезка SO.`, answer:round2(so)};
+});
+add_("III", ()=>{ // SC from SO, BD
+  const so = ri(5,40), bd = ri(6,40);
+  const sc = Math.sqrt(so*so+(bd/2)*(bd/2));
+  return {text:`В правильной четырёхугольной пирамиде SABCD с вершиной S точка O – центр основания, SO=${so}, BD=${bd}. Найдите длину отрезка SC.`, answer:round2(sc)};
+});
+add_("III", ()=>{ // BD from SO, SA
+  const so = ri(5,40); const sa = ri(so+2, so+40);
+  const bd = 2*Math.sqrt(sa*sa-so*so);
+  return {text:`В правильной четырёхугольной пирамиде SABCD точка O – центр основания, S – вершина, SO=${so}, SA=${sa}. Найдите длину отрезка BD.`, answer:round2(bd)};
+});
+add_("III", ()=>{ // height from lateral edge & base side
+  const a = ri(2,20); const L = Math.sqrt(a*a/2) + ri(1,10);
+  const h = Math.sqrt(L*L - a*a/2);
+  return {text:`В правильной четырёхугольной пирамиде боковое ребро равно ${fmt(L)}, а сторона основания равна ${a}. Найдите высоту пирамиды.`, answer:round2(h)};
+});
+add_("III", ()=>{ // section through midpoints of lateral edges, all edges = a
+  const a = ri(2,20);
+  return {text:`В правильной четырёхугольной пирамиде все рёбра равны ${a}. Найдите площадь сечения пирамиды плоскостью, проходящей через середины боковых рёбер.`, answer:round2(a*a/4)};
+});
+add_("III", ()=>{ // volume from height & lateral edge
+  const h = ri(2,15); const L = Math.sqrt(h*h) + ri(1,10);
+  const V = (1/3)*2*(L*L-h*h)*h;
+  return {text:`В правильной четырёхугольной пирамиде высота равна ${h}, боковое ребро равно ${fmt(L)}. Найдите её объём.`, answer:round2(V)};
+});
+add_("III", ()=>{ // volume from lateral edge SC and base side given as k*sqrt2
+  const a = ri(2,20); const L = Math.sqrt(a*a/2)+ri(2,15);
+  const h = Math.sqrt(L*L - a*a/2);
+  const V = (1/3)*a*a*h;
+  return {text:`В правильной четырёхугольной пирамиде SABCD с основанием ABCD боковое ребро SC равно ${fmt(L)}, сторона основания равна ${a}√2. Найдите объём пирамиды.`, answer:round2(V)};
+});
+add_("III", ()=>{ // E midpoint of SB, ratio 1/4
+  const V0 = ri(20,200);
+  return {text:`Объём правильной четырёхугольной пирамиды SABCD равен ${V0}. Точка E – середина ребра SB. Найдите объём треугольной пирамиды EABC.`, answer:round2(V0/4)};
+});
+add_("III", ()=>{ // surface area, base side + lateral edge
+  const a = ri(4,24); const b = Math.sqrt(a*a/2)+ri(1,15);
+  const m = Math.sqrt(b*b - a*a/4);
+  const S = a*a + 2*a*m;
+  return {text:`Стороны основания правильной четырёхугольной пирамиды равна ${a}, боковые рёбра равны ${fmt(b)}. Найдите площадь поверхности этой пирамиды.`, answer:round2(S)};
+});
+add_("III", ()=>{ // triangular pyramid height from lateral edge & base side
+  const a = ri(2,20); const L = a/Math.sqrt(3)+ri(1,10);
+  const R = a/Math.sqrt(3);
+  const h = Math.sqrt(L*L-R*R);
+  return {text:`В правильной треугольной пирамиде боковое ребро равно ${fmt(L)}, а сторона основания равна ${a}. Найдите высоту пирамиды.`, answer:round2(h)};
+});
+add_("III", ()=>{ // plane through apex + midline, ratio 1/4
+  const V = ri(20,100);
+  return {text:`Объём треугольной пирамиды равен ${V}. Через вершину пирамиды и среднюю линию её основания проведена плоскость. Найдите объём отсечённой треугольной пирамиды.`, answer:round2(V/4)};
+});
+add_("III", ()=>{ // hexagonal pyramid height
+  const a = ri(2,10); const L = a + ri(1,10)/2;
+  const h = Math.sqrt(L*L - a*a);
+  return {text:`В правильной шестиугольной пирамиде боковое ребро равно ${fmt(L)}, а сторона основания равна ${a}. Найдите высоту пирамиды.`, answer:round2(h)};
+});
+
+/* ---------- SECTION IV. Конус ---------- */
+add_("IV", ()=>{ const h=ri(3,50), d=ri(4,80); const l=Math.sqrt(h*h+(d/2)*(d/2));
+  return {text:`Высота конуса равна ${h}, а диаметр основания равен ${d}. Найдите длину образующей конуса.`, answer:round2(l)}; });
+add_("IV", ()=>{ const h=ri(3,45); const l=h+ri(2,40); const d=2*Math.sqrt(l*l-h*h);
+  return {text:`Высота конуса равна ${h}, а длина образующей равна ${fmt(l)}. Найдите диаметр основания конуса.`, answer:round2(d)}; });
+add_("IV", ()=>{ const d=ri(4,80); const r=d/2; const l=r+ri(2,40); const h=Math.sqrt(l*l-r*r);
+  return {text:`Диаметр основания конуса равен ${d}, а длина образующей – ${fmt(l)}. Найдите высоту конуса.`, answer:round2(h)}; });
+add_("IV", ()=>{ const h=ri(3,45); const l=h+ri(2,40); const r=Math.sqrt(l*l-h*h); const area=r*h;
+  return {text:`Высота конуса равна ${h}, а длина образующей – ${fmt(l)}. Найдите площадь осевого сечения этого конуса.`, answer:round2(area)}; });
+add_("IV", ()=>{ const r=ri(2,20); const h=ri(2,20); const S=Math.PI*r*r; const area=r*h;
+  return {text:`Площадь основания конуса равна ${fmt(S/Math.PI)}π, высота – ${h}. Найдите площадь осевого сечения этого конуса.`, answer:round2(area)}; });
+add_("IV", ()=>{ const Sb = ri(10,100); const d1=ri(2,15), d2=ri(d1+2,30);
+  const ratio = d1/(d1+d2); const Ssec = Sb*ratio*ratio;
+  return {text:`Площадь основания конуса равна ${Sb}. Плоскость, параллельная плоскости основания конуса, делит его высоту на отрезки длиной ${d1} и ${d2}, считая от вершины. Найдите площадь сечения конуса этой плоскостью.`, answer:round2(Ssec)}; });
+add_("IV", ()=>{ const k=ri(2,9); return {text:`Во сколько раз увеличится объём конуса, если радиус его основания увеличить в ${k} раз, а высоту оставить прежней?`, answer:k*k}; });
+add_("IV", ()=>{ const k=ri(2,9); return {text:`Во сколько раз уменьшится объём конуса, если его высота уменьшится в ${k} раза, а радиус основания останется прежним?`, answer:k}; });
+add_("IV", ()=>{ const fracs=[[1,2],[1,3],[2,3],[1,4],[3,4],[1,5],[2,5],[3,5],[4,5]]; const [num,den]=pick(fracs); const Vliq=ri(1,300);
+  const Vtot = Vliq / Math.pow(num/den,3); const need = Vtot - Vliq;
+  return {text:`В сосуде, имеющем форму конуса, уровень жидкости достигает ${num}/${den} высоты. Объём жидкости равен ${Vliq} мл. Сколько миллилитров жидкости нужно долить, чтобы полностью наполнить сосуд?`, answer:round2(need)}; });
+add_("IV", ()=>{ const ratios=[[1,2],[1,3],[1,4],[1,5],[2,3],[2,5],[3,4]]; const [r1,r2]=pick(ratios); const Vtot=ri(50,500);
+  const ratio = r1/(r1+r2); const Vtop = Vtot*Math.pow(ratio,3); const Vbase = Vtot-Vtop;
+  return {text:`Через точку, лежащую на высоте кругового конуса и делящую её в отношении ${r1}:${r2}, считая от вершины конуса, проведена плоскость, параллельная его основанию и делящая конус на две части. Каков объем той части конуса, которая примыкает к его основанию, если объём всего конуса равен ${Vtot}?`, answer:round2(Vbase)}; });
+add_("IV", ()=>{ const Stot=ri(10,100); const r1=ri(1,4), r2=ri(r1+1,6);
+  const ratio=r1/(r1+r2); const Ssmall = Stot*ratio*ratio;
+  return {text:`Площадь полной поверхности конуса равна ${Stot}. Параллельно основанию конуса проведено сечение, делящее высоту в отношении ${r1}:${r2}, считая от вершины конуса. Найдите площадь полной поверхности отсечённого конуса.`, answer:round2(Ssmall)}; });
+
+/* ---------- SECTION V. Цилиндр ---------- */
+add_("V", ()=>{ const h=ri(2,20); const S=ri(2,40); const d=S/h;
+  return {text:`Площадь боковой поверхности цилиндра равна ${S}π, а высота равна ${h}. Найдите диаметр основания.`, answer:round2(d)}; });
+add_("V", ()=>{ const d=ri(2,20); const S=ri(2,40); const h=S/d;
+  return {text:`Площадь боковой поверхности цилиндра равна ${S}π, а диаметр основания равен ${d}. Найдите высоту цилиндра.`, answer:round2(h)}; });
+add_("V", ()=>{ const Vw=ri(200,3000); const h1=ri(5,20); const rise=ri(2,15);
+  const area = Vw/h1; const Vobj = area*rise;
+  return {text:`В цилиндрический сосуд налили ${Vw} см³ воды. Уровень жидкости оказался равным ${h1} см. В воду полностью погрузили деталь. При этом уровень жидкости в сосуде поднялся на ${rise} см. Найдите объём детали. Ответ выразите в см³.`, answer:round2(Vobj)}; });
+add_("V", ()=>{ const V0=ri(2,40); const k=rf(1.1,2.5,0.1);
+  const Vobj = V0*(k-1);
+  return {text:`В цилиндрический сосуд, в котором находится ${V0} дм³ воды, опустили деталь. При этом уровень жидкости в сосуде поднялся в ${fmt(k)} раза. Чему равен объём детали? Ответ выразите в дм³.`, answer:round2(Vobj)}; });
+add_("V", ()=>{ const h1=ri(2,400); const k=ri(2,9);
+  const h2 = h1/(k*k);
+  return {text:`В цилиндрическом сосуде уровень жидкости достигает ${h1} см. На какой высоте будет находиться уровень жидкости, если её перелить во второй цилиндрический сосуд, диаметр которого в ${k} раз больше диаметра первого? Ответ выразите в сантиметрах.`, answer:round2(h2)}; });
+add_("V", ()=>{ const h1=ri(2,50); const k=ri(2,9);
+  const h2 = h1*k*k;
+  return {text:`В цилиндрическом сосуде уровень жидкости достигает ${h1} см. На какой высоте будет находиться уровень жидкости, если её перелить во второй цилиндрический сосуд, диаметр которого в ${k} раз меньше диаметра первого? Ответ выразите в сантиметрах.`, answer:round2(h2)}; });
+add_("V", ()=>{ const V1=ri(5,40); const kh=ri(2,5), kr=ri(2,4);
+  const V2 = V1*(1/kh)*kr*kr;
+  return {text:`Дано два цилиндра. Объём первого цилиндра равен ${V1}. У второго цилиндра высота в ${kh} ${razWord(kh)} меньше, а радиус основания в ${kr} ${razWord(kr)} больше, чем у первого. Найдите объём второго цилиндра.`, answer:round2(V2)}; });
+add_("V", ()=>{ const khTimes=ri(2,5); const krTimes=ri(2,5);
+  const ratio = (1/khTimes)*krTimes*krTimes;
+  return {text:`Первая цилиндрическая кружка в ${khTimes} ${razWord(khTimes)} выше второй, а вторая в ${krTimes} ${razWord(krTimes)} шире первой. Найдите отношение объёма второй кружки к объёму первой.`, answer:round2(ratio)}; });
+
+/* ---------- SECTION VI. Шар ---------- */
+add_("VI", ()=>{ const A=ri(5,80); return {text:`Площадь сечения шара плоскостью, проходящей через центр шара, равна ${A}. Найдите площадь поверхности шара.`, answer:round2(4*A)}; });
+add_("VI", ()=>{ const r1=ri(2,30), r2=ri(2,30); const R=Math.sqrt(r1*r1+r2*r2);
+  return {text:`Радиусы двух шаров равны ${r1} и ${r2}. Найдите радиус шара, площадь поверхности которого равна сумме площадей поверхностей двух данных шаров.`, answer:round2(R)}; });
+add_("VI", ()=>{ const k=ri(2,9); return {text:`Дано два шара. Радиус первого шара в ${k} раз больше радиуса второго. Во сколько раз площадь поверхности первого шара больше площади поверхности второго?`, answer:k*k}; });
+add_("VI", ()=>{ const k=ri(2,9); return {text:`Дано два шара. Радиус первого шара в ${k} раз больше радиуса второго. Во сколько раз объём первого шара больше объёма второго?`, answer:k*k*k}; });
+
+/* ---------- SECTION VII. Вписанный/описанный цилиндр ---------- */
+add_("VII", ()=>{ const r=ri(2,20); return {text:`Прямоугольный параллелепипед описан около цилиндра, радиус основания и высота которого равны ${r}. Найдите объём параллелепипеда.`, answer:round2(4*r*r*r)}; });
+add_("VII", ()=>{ const r=ri(2,15); const h=ri(2,15); const Vb=4*r*r*h;
+  return {text:`Прямоугольный параллелепипед описан около цилиндра, радиус основания которого равен ${r}. Объём параллелепипеда равен ${Vb}. Найдите высоту цилиндра.`, answer:h}; });
+add_("VII", ()=>{ const p=ri(2,20), q=ri(2,20); const hyp=Math.sqrt(p*p+q*q); const H=ri(2,15);
+  const V = Math.PI*(hyp/2)*(hyp/2)*H;
+  return {text:`В основании прямой призмы лежит прямоугольный треугольник с катетами ${p} и ${q}. Боковые рёбра призмы равны ${H}. Найдите объём цилиндра, описанного около этой призмы (ответ дайте делённым на π).`, answer:round2(V/Math.PI)}; });
+add_("VII", ()=>{ const Vc=ri(10,300); return {text:`Цилиндр и конус имеют общие основание и высоту. Объём цилиндра равен ${Vc}. Найдите объём конуса.`, answer:round2(Vc/3)}; });
+add_("VII", ()=>{ const Vk=ri(10,300); return {text:`Цилиндр и конус имеют общие основание и высоту. Объём конуса равен ${Vk}. Найдите объём цилиндра.`, answer:round2(Vk*3)}; });
+add_("VII", ()=>{ const Scone=rf(1,30,0.5); return {text:`Цилиндр и конус имеют общие основание и высоту. Высота цилиндра равна радиусу основания. Площадь боковой поверхности конуса равна ${fmt(Scone)}√2. Найдите площадь боковой поверхности цилиндра.`, answer:round2(Scone*2)}; });
+add_("VII", ()=>{ const Scyl=rf(1,30,0.5); return {text:`Цилиндр и конус имеют общие основание и высоту. Высота цилиндра равна радиусу основания. Площадь боковой поверхности цилиндра равна ${fmt(Scyl)}√2. Найдите площадь боковой поверхности конуса.`, answer:round2(Scyl/2)}; });
+
+/* ---------- SECTION VIII. Вписанная/описанная сфера ---------- */
+add_("VIII", ()=>{ const a=ri(2,20); return {text:`В куб с ребром ${a} вписан шар. Найдите объём этого шара, делённый на π.`, answer:round2(a*a*a/6)}; });
+add_("VIII", ()=>{ const r=ri(2,20); return {text:`Куб описан около сферы радиуса ${r}. Найдите объём куба.`, answer:round2(8*r*r*r)}; });
+add_("VIII", ()=>{ const r=rf(2,20,0.5); return {text:`Прямоугольный параллелепипед описан около сферы радиуса ${fmt(r)}. Найдите его объём.`, answer:round2(8*r*r*r)}; });
+add_("VIII", ()=>{ const S=ri(5,80); return {text:`Шар вписан в цилиндр. Площадь поверхности шара равна ${S}. Найдите площадь полной поверхности цилиндра.`, answer:round2(S*1.5)}; });
+add_("VIII", ()=>{ const S=ri(5,80); return {text:`Шар вписан в цилиндр. Площадь полной поверхности цилиндра равна ${S}. Найдите площадь поверхности шара.`, answer:round2(S*2/3)}; });
+add_("VIII", ()=>{ const Vs=ri(5,100); return {text:`Шар, объём которого равен ${Vs}, вписан в цилиндр. Найдите объём цилиндра.`, answer:round2(Vs*1.5)}; });
+add_("VIII", ()=>{ const Vc=ri(5,100); return {text:`Цилиндр, объём которого равен ${Vc}, описан около шара. Найдите объём шара.`, answer:round2(Vc*2/3)}; });
+add_("VIII", ()=>{ const R=rf(2,40,0.5); return {text:`Около конуса описана сфера (сфера содержит окружность основания конуса и его вершину). Центр сферы совпадает с центром основания конуса. Радиус сферы равен ${fmt(R)}√2. Найдите образующую конуса.`, answer:round2(R*2)}; });
+add_("VIII", ()=>{ const L=rf(4,80,0.5); return {text:`Около конуса описана сфера (сфера содержит окружность основания конуса и его вершину). Центр сферы совпадает с центром основания конуса. Образующая конуса равна ${fmt(L)}√2. Найдите радиус сферы.`, answer:round2(L)}; });
+add_("VIII", ()=>{ const Vc=ri(5,80); return {text:`Конус вписан в шар (радиус основания конуса равен радиусу шара). Объём конуса равен ${Vc}. Найдите объём шара.`, answer:round2(Vc*4)}; });
+add_("VIII", ()=>{ const Vs=ri(10,200); return {text:`Конус вписан в шар (радиус основания конуса равен радиусу шара). Объём шара равен ${Vs}. Найдите объём конуса.`, answer:round2(Vs/4)}; });
+
+/* ================= UI logic ================= */
+const SECTIONS = {I:"I. Параллелепипед",II:"II. Призма",III:"III. Пирамида",IV:"IV. Конус",V:"V. Цилиндр",VI:"VI. Шар",VII:"VII. Вписанный цилиндр",VIII:"VIII. Вписанная сфера"};
+let activeSec = "ALL";
+let stats = {total:0, good:0, streak:0};
+let current = null;
+
+const secBar = document.getElementById("sections");
+function renderSecBar(){
+  secBar.innerHTML = "";
+  const allBtn = document.createElement("button");
+  allBtn.className = "sec-btn"+(activeSec==="ALL"?" active":"");
+  allBtn.textContent = "Все разделы";
+  allBtn.onclick=()=>{activeSec="ALL"; renderSecBar(); nextQuestion();};
+  secBar.appendChild(allBtn);
+  Object.keys(SECTIONS).forEach(k=>{
+    const b = document.createElement("button");
+    b.className = "sec-btn"+(activeSec===k?" active":"");
+    b.textContent = SECTIONS[k];
+    b.onclick=()=>{activeSec=k; renderSecBar(); nextQuestion();};
+    secBar.appendChild(b);
+  });
+}
+function pickGen(){
+  const pool = activeSec==="ALL" ? G : G.filter(g=>g.sec===activeSec);
+  return pick(pool);
+}
+function nextQuestion(){
+  const g = pickGen();
+  current = g.make();
+  document.getElementById("qtag").textContent = SECTIONS[g.sec];
+  document.getElementById("qtext").textContent = current.text;
+  document.getElementById("ans").value = "";
+  document.getElementById("feedback").textContent = "";
+  document.getElementById("feedback").className = "";
+  document.getElementById("ans").focus();
+}
+function checkAnswer(){
+  const raw = document.getElementById("ans").value.replace(",", ".").trim();
+  if(raw==="") return;
+  const val = parseFloat(raw);
+  const fb = document.getElementById("feedback");
+  stats.total++;
+  if(!isNaN(val) && Math.abs(val - current.answer) < 0.015){
+    stats.good++; stats.streak++;
+    fb.textContent = "✅ Верно!";
+    fb.className = "good";
+  } else {
+    stats.streak = 0;
+    fb.textContent = `❌ Неверно. Правильный ответ: ${fmt(current.answer)}`;
+    fb.className = "bad";
+  }
+  document.getElementById("statTotal").textContent = stats.total;
+  document.getElementById("statGood").textContent = stats.good;
+  document.getElementById("statStreak").textContent = stats.streak;
+}
+document.getElementById("checkBtn").onclick = checkAnswer;
+document.getElementById("nextBtn").onclick = nextQuestion;
+document.getElementById("ans").addEventListener("keydown", e=>{
+  if(e.key==="Enter"){ e.preventDefault(); checkAnswer(); }
+});
+
+renderSecBar();
+nextQuestion();
+</script>
+</body>
+</html>
